@@ -1,0 +1,26 @@
+{
+  "prompt": "You are a helpful assistant.\n\n<tool_use_instructions>\nYou have access to tools.\n</tool_use_instructions>\n\nUser: Pythonの関数とは何ですか？",
+  "tools": [
+    {
+      "name": "edit_file",
+      "description": "ファイルの内容を編集する",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "編集するファイルの相対パス"
+          },
+          "content": {
+            "type": "string",
+            "description": "ファイルに書き込む内容"
+          }
+        },
+        "required": ["path", "content"]
+      }
+    }
+  ],
+  "llamaServerUrl": "http://localhost:8080",
+  "temperature": 0.3,
+  "maxTokens": 2048
+}
