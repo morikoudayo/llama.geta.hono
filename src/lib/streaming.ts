@@ -35,14 +35,15 @@ export async function streamToolDecisionAndResponse(
   maxTokens?: number
 ) {
   const { completionStream, completionStreamWithGrammar } = await import('./llama-client.js');
-  const { buildPrompt, appendPromptContext } = await import('./prompt.js');
+  const { buildPrompt, appendPromptContext, appendToolDecisionContext } = await import('./prompt.js');
   const { generateXmlGrammar } = await import('./grammar.js');
   const { CONTINUE_TOOLS } = await import('./tools.js');
 
   // Grammar付きストリーミングを開始
   const grammar = generateXmlGrammar(CONTINUE_TOOLS);
+  const promptWithContext = appendToolDecisionContext(prompt);
   console.info('[ToolDecision] Querying LLM with grammar (streaming)');
-  const llamaStream = await completionStreamWithGrammar({ prompt, grammar, temperature, max_tokens: maxTokens });
+  const llamaStream = await completionStreamWithGrammar({ prompt: promptWithContext, grammar, temperature, max_tokens: maxTokens });
 
   return stream(c, async (writer) => {
     const parser = new StreamingXmlParser(CONTINUE_TOOLS);

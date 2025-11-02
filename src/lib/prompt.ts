@@ -11,7 +11,7 @@ export function buildPrompt(messages: ChatMessage[]): string {
     const content = msg.content;
     if (!content) continue; // 空メッセージはスキップ
 
-    if (msg.role === 'system') prompt += content + '\n\n';
+    if (msg.role === 'system') prompt += `System: ${content}\n\n`;
     else if (msg.role === 'user') prompt += `User: ${content}\n\n`;
     else if (msg.role === 'assistant') prompt += `Assistant: ${content}\n\n`;
     else if (msg.role === 'tool') prompt += `Tool Result: ${content}\n\n`;
@@ -46,10 +46,21 @@ export function updateToolInstructionsInMessages(messages: ChatMessage[]): ChatM
 
 /**
  * プロンプトの最後（Assistant:\n）の直前に追加のコンテキストを挿入
- * 例: "Assistant:\n" → "Assistant: {context}\n\nAssistant:\n"
+ * 例: prefix="System:" → "System: {context}\n\nAssistant:\n"
+ * 例: prefix="Assistant:" → "Assistant: {context}\n\nAssistant:\n"
  */
-export function appendPromptContext(prompt: string, context: string): string {
-  return prompt.replace(/Assistant:\n$/, `Assistant: ${context}\n\nAssistant:\n`);
+export function appendPromptContext(prompt: string, context: string, prefix: string = 'Assistant:'): string {
+  return prompt.replace(/Assistant:\n$/, `${prefix} ${context}\n\nAssistant:\n`);
+}
+
+/**
+ * ツール使用判断のためのコンテキストをプロンプトに追加
+ */
+export function appendToolDecisionContext(prompt: string): string {
+  const context = `If you can answer the User's request without using any tools, respond with <no_tool_needed>.
+If you must use a tool to answer the request, follow the <tool_use_instructions> to execute the appropriate tool.
+There is a limit to consecutive tool calls. Avoid calling the same tool with the same arguments unless absolutely necessary.`;
+  return appendPromptContext(prompt, context, 'System:');
 }
 
 function generateToolInstructions(): string {
