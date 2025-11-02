@@ -61,67 +61,33 @@ function generateToolInstructions(): string {
 
     let xmlSample = '';
     if (propertiesWithEnum.length === 0) {
-      xmlSample = `<tool_calls>\n  <${tool.name}></${tool.name}>\n</tool_calls>`;
+      xmlSample = `<response>\n  <tool_calls>\n    <${tool.name}></${tool.name}>\n  </tool_calls>\n</response>`;
     } else {
       const xmlElements = propertiesWithEnum
-        .map(([key, schema]) => `    <${key}>${schema.enum![0]}</${key}>`)
+        .map(([key, schema]) => `      <${key}>${schema.enum![0]}</${key}>`)
         .join('\n');
-      xmlSample = `<tool_calls>\n  <${tool.name}>\n${xmlElements}\n  </${tool.name}>\n</tool_calls>`;
+      xmlSample = `<response>\n  <tool_calls>\n    <${tool.name}>\n${xmlElements}\n    </${tool.name}>\n  </tool_calls>\n</response>`;
     }
 
     return `${tool.description || ''}\n${xmlSample}`;
   }).join('\n\n');
 
   return `<tool_use_instructions>
-MOST IMPORTANT: In 90% of cases, you should respond with <no_tool_needed> and answer directly based on the information already in the conversation. Only use tools in special cases when information is truly missing.
+You have access to several \"tools\" that you can use at any time to retrieve information and/or perform tasks for the User.
+To use a tool, respond with a tool code block (\`\`\`tool) using the syntax shown in the examples below:
 
-You have access to several "tools" that you can use ONLY when absolutely necessary.
+The following tools are available to you:
 
-DEFAULT BEHAVIOR: If you can provide ANY reasonable answer with existing information, you MUST respond with:
-<tool_calls>
+When NO tool is needed, respond with:
+<response>
   <no_tool_needed></no_tool_needed>
-</tool_calls>
-
-The following tools are available ONLY for special cases:
-
-When NO tool is needed (THIS IS THE DEFAULT - use it in most cases), respond with:
-<tool_calls>
-  <no_tool_needed></no_tool_needed>
-</tool_calls>
-
-Examples of when to use <no_tool_needed> (ALWAYS PREFER THIS):
-- User asks "What is this project about?" and you have ANY file contents (like README.md) - answer with what you know
-- User asks about code/files that are already shown in the conversation - use that information directly
-- User asks for explanations, summaries, or descriptions about visible content
-- User asks general questions that can be answered with available context
-- You have partial information that can reasonably answer the question - provide it without seeking more files
-
-Examples of when tools ARE needed:
-- User explicitly asks to read a specific file that is NOT yet in the conversation
-- User asks to execute a command or make changes to files
-- User asks about content that is truly not available in any form
+</response>
 
 ${toolSections}
 
-TOOL REASONING:
-- Include <tool_reasoning> only when it's necessary to explain why you're using a tool
-- Keep the content of <tool_reasoning> short
-
-DECISION PROCESS (FOLLOW THIS STRICTLY):
-1. Can I provide ANY reasonable answer with the information I already have? → YES = use <no_tool_needed>
-2. Does the user EXPLICITLY ask me to read/access specific files not yet shown? → YES = use appropriate tool
-3. Is the information completely absent and cannot be reasonably answered? → YES = use appropriate tool
-4. Default to <no_tool_needed>
-
-IMPORTANT RULES:
-- STRONGLY PREFER <no_tool_needed> - use it by default unless you have a strong reason not to
-- If you have 70% of the information needed, answer with <no_tool_needed> using what you know
-- Do NOT use tools to "gather more details" or "be thorough" - answer with what you have
-- Do NOT use tools just to "verify" or "supplement" information you already know
-- Do not perform actions with/for hypothetical files
-- You can only call ONE tool at a time
-- The tool XML block should be the last thing you output; stop your response after the </tool_calls> closing tag
-
-If using a tool, send the <tool_calls> XML block. Always start the block on a new line.
+If it seems like the User's request could be solved with one of the tools, choose the BEST one for the job based on the user's request and the tool descriptions
+Then send the \`\`\`tool codeblock (YOU call the tool, not the user). Always start the codeblock on a new line.
+Do not perform actions with/for hypothetical files. Ask the user or use tools to deduce which files are relevant.
+You can only call ONE tool at at time. The tool codeblock should be the last thing you say; stop your response after the tool codeblock.
 </tool_use_instructions>`;
 }
