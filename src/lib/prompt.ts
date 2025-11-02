@@ -96,6 +96,15 @@ When NO tool is needed, respond with:
 
 ${toolSections}
 
+IMPORTANT: Tool Usage Rules
+
+When executing tools such as read_file, edit_existing_file, or single_find_and_replace — which require an exact filepath — based on a user's request,
+if the request includes an obviously unclear or misspelled filename or filepath, or
+if the tool was executed but the target file does not exist, use file_glob_search, grep_search, or ls first.
+
+Before using edit_existing_file or single_find_and_replace, use the read_file to read it first.
+Only use these tools if you already know the contents of the file.
+
 If it seems like the User's request could be solved with one of the tools, choose the BEST one for the job based on the user's request and the tool descriptions.
 Then send the XML response (YOU call the tool, not the user).
 Do not perform actions with/for hypothetical files. Ask the user or use tools to deduce which files are relevant.
