@@ -46,12 +46,10 @@ export async function streamToolDecisionAndResponse(
 
   return stream(c, async (writer) => {
     const parser = new StreamingXmlParser(CONTINUE_TOOLS);
-    let fullXml = '';
 
     // XMLストリーミングを処理
     await processStreamWithSse(llamaStream, async (data) => {
       if (data.content) {
-        fullXml += data.content;
         const chunks = await parser.processChunk(data.content);
         for (const chunk of chunks) {
           await writer.write(chunk);
@@ -72,17 +70,10 @@ export async function streamToolDecisionAndResponse(
     }
 
     // XMLが不完全な場合は終了タグを補完
-    let completeXml = fullXml;
+    let completeXml = parser.getFullXml();
     if (!completeXml.includes('</response>')) {
-      console.warn('[StreamToolDecision] Incomplete XML, adding closing tags');
-      const openToolTag = parser.getCurrentToolName();
-      if (openToolTag && !completeXml.includes(`</${openToolTag}>`)) {
-        completeXml += `</${openToolTag}>`;
-      }
-      if (!completeXml.includes('</tool_calls>')) {
-        completeXml += '\n</tool_calls>';
-      }
-      completeXml += '\n</response>';
+      console.warn('[StreamToolDecision] Incomplete XML, adding closing tag');
+      completeXml += '</response>';
     }
 
     // ツール呼び出しの引数を送信

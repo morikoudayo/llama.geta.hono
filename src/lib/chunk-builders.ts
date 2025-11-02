@@ -3,6 +3,13 @@
  */
 
 /**
+ * ツールコールIDを生成
+ */
+export function generateToolCallId(): string {
+  return 'call_' + Date.now() + '_' + Math.random().toString(36).slice(2, 11);
+}
+
+/**
  * 基本的なコンテンツチャンクを生成
  */
 export function createChunk(content: string, finishReason: string | null = null): string {
