@@ -74,7 +74,7 @@ function generateToolInstructions(): string {
 
   return `<tool_use_instructions>
 You have access to several \"tools\" that you can use at any time to retrieve information and/or perform tasks for the User.
-To use a tool, respond with a tool code block (\`\`\`tool) using the syntax shown in the examples below:
+To use a tool, respond with an XML response using the syntax shown in the examples below:
 
 The following tools are available to you:
 
@@ -85,9 +85,9 @@ When NO tool is needed, respond with:
 
 ${toolSections}
 
-If it seems like the User's request could be solved with one of the tools, choose the BEST one for the job based on the user's request and the tool descriptions
-Then send the \`\`\`tool codeblock (YOU call the tool, not the user). Always start the codeblock on a new line.
+If it seems like the User's request could be solved with one of the tools, choose the BEST one for the job based on the user's request and the tool descriptions.
+Then send the XML response (YOU call the tool, not the user).
 Do not perform actions with/for hypothetical files. Ask the user or use tools to deduce which files are relevant.
-You can only call ONE tool at at time. The tool codeblock should be the last thing you say; stop your response after the tool codeblock.
+You can only call ONE tool at a time. The XML response should be the last thing you say; stop your response after the tool call.
 </tool_use_instructions>`;
 }
