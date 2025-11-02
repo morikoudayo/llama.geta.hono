@@ -1,293 +1,129 @@
-# llama-continue-bridge
+# llama.geta.hono
 
-llama.cppで動作する14B程度のモデルに、プロンプトエンジニアリングによって適切なツールの使用を判断させ、Continue IDEのツール呼び出し形式に変換するシステムです。XMLとGrammar（BNF）を使用して、各ツールごとに異なるスキーマを厳密に制御します。
+**コード生成は得意だが、ツール操作が苦手なモデルでも、XML形式での出力を強制することでツールが使えるようになる** Continue IDE向けプロキシサーバーです。
 
-## 特徴
+llama.cppで動作する14B程度のモデルに対して、BNF Grammarを使用してXML形式の出力を強制し、Continue IDEが期待するOpenAI互換のツール呼び出し形式に変換します。
 
-- **XML Grammar制御**: BNF文法を動的生成し、llama.cppのGrammar機能で正確なXML出力を保証
-- **no_tool_needed対応**: ツールが不要な質問には自然言語で応答
-- **Continue IDE互換**: function calling形式に変換して返却
-- **型安全**: TypeScriptによる完全な型定義
-- **テストカバレッジ**: ユニットテストと統合テスト
+## なぜこれが必要か？
 
-## アーキテクチャ
+多くの14B程度のオープンソースLLMは：
+
+- ✅ **コード生成は得意** - 構文的に正しいコードを書ける
+- ❌ **ツール操作は苦手** - 構造化されたツール呼び出しが不安定
+
+このプロジェクトは **XML + BNF Grammar** でこの問題を解決します：
 
 ```
-ユーザーのリクエスト
-  ↓
-中間サーバー（Hono）
-  ↓ プロンプト生成 + 動的にXML Grammarを生成（no_tool_neededを含む）
-llama.cpp server（14Bモデル）
-  ↓ XML形式でツール呼び出しを生成（Grammarで強制）
-  ↓
-  ├─ ツール呼び出しの場合
-  │   ↓ Continue互換のfunction calling形式に変換
-  │   ↓ Continue IDE
-  │
-  └─ <no_tool_needed />の場合
-      ↓ Grammar制限を解除して再度リクエスト
-      ↓ 自然言語レスポンスを返却
-      ↓ ユーザーに直接返答
+Grammar なし: {"name":"edit_file","args":...}  ← 形式が揺らぐ
+↓
+Grammar あり: <name>edit_file</name>...        ← 構造を強制
+```
+
+### XMLを使う理由
+
+JSON でも Grammar 指定は可能ですが、XML の方が有利な点があります：
+
+1. **oneOf不要**: ツール選択が単純な列挙型 `("edit_file" | "read_file" | ...)`
+2. **確率調整が容易**: ツール名の部分だけ独立しているので、各ツールの呼び出し確率を個別に制御可能
+3. **構造が明確**: 
+
+```bnf
+# XMLならシンプル
+name ::= "<name>" ("edit_file" | "read_file" | "list_files") "</name>"
+
+# JSONだと各ツールの完全な構造定義が必要（oneOf）
+tool-call ::= "{\"name\":\"edit_file\",\"arguments\":" edit-args "}" | ...
 ```
 
 ## セットアップ
 
-### 前提条件
-
-- Node.js 20以上
-- llama.cpp server（実行中）
-
-### インストール
+### 1. llama.cpp serverを起動
 
 ```bash
-# 依存関係のインストール
-npm install
-
-# 環境変数の設定
-cp .env.example .env
-# .envファイルを編集して、llama.cppサーバーのURLなどを設定
-```
-
-### llama.cpp serverの起動
-
-```bash
-# llama.cppをビルド後、以下のようにサーバーを起動
 ./llama-server -m models/qwen2.5-14b-instruct-q4_k_m.gguf -c 4096
 ```
 
-### サーバーの起動
+### 2. プロキシサーバーを起動
 
 ```bash
-# 開発モード
-npm run dev
+npm install
+cp .env.example .env
+# .env を編集して LLAMA_SERVER_URL を設定
 
-# ビルド
-npm run build
-
-# 本番モード
-npm start
+npm run dev  # 開発モード
+# または
+npm run build && npm start  # 本番モード
 ```
 
-## 使用方法
+### 3. Continue IDEで設定
 
-### 基本的な使い方
+`~/.continue/config.json` に追加：
 
-サーバーが起動したら、`/generate_tool_calls`エンドポイントにPOSTリクエストを送信します。
-
-#### 例1: ツールを使用する場合
-
-```bash
-curl -X POST http://localhost:3000/generate_tool_calls \
-  -H "Content-Type: application/json" \
-  -d @examples/example-request.json
-```
-
-レスポンス:
 ```json
 {
-  "type": "tool_calls",
-  "calls": [
+  "models": [
     {
-      "id": "call_abc123",
-      "type": "function",
-      "function": {
-        "name": "edit_file",
-        "arguments": "{\"path\":\"main.py\",\"content\":\"def hello():\\n    print('Hello, World!')\"}"
-      }
+      "title": "Qwen2.5 14B (Local)",
+      "provider": "openai",
+      "model": "qwen2.5-14b",
+      "apiBase": "http://localhost:3000/v1"
     }
   ]
 }
 ```
 
-#### 例2: ツールが不要な場合（質問への回答）
+これだけで、Continue IDEからローカルモデルでツールが使えます。
 
-```bash
-curl -X POST http://localhost:3000/generate_tool_calls \
-  -H "Content-Type: application/json" \
-  -d @examples/no-tool-needed-request.json
+## 仕組み
+
+```
+1. Continue IDE → llama.geta.hono
+  POST /v1/chat/completions (OpenAI互換形式)
+
+2. llama.geta.hono
+  ツール定義からBNF Grammarを動的生成
+  メッセージをllama.cpp用プロンプトに変換
+  Grammar付きでllama.cppにリクエスト
+
+3. llama.cpp (14Bモデル)
+  Grammarに従ってXML形式で出力:
+  <tool_calls>
+    <tool_call>
+      <name>edit_file</name>
+      <arguments>{"path": "..."}</arguments>
+    </tool_call>
+  </tool_calls>
+
+4. llama.geta.hono
+  XMLをストリーミングでパース → OpenAI SSE形式に変換
+
+5. Continue IDE
+  ツール実行 → ファイル編集など
 ```
 
-レスポンス:
+## 環境変数
+
+| 変数 | デフォルト | 説明 |
+|------|-----------|------|
+| `LLAMA_SERVER_URL` | `http://localhost:8080` | llama.cppサーバーURL |
+| `PORT` | `3000` | プロキシサーバーポート |
+| `TEMPERATURE` | `0.3` | 温度パラメータ |
+| `MAX_TOKENS` | `2048` | 最大トークン数 |
+| `ENABLE_TOOL_REASONING` | `true` | ツール呼び出し理由を含める |
+
+## デバッグ
+
+Continue IDEのリクエストをログ出力：
+
 ```json
+// ~/.continue/config.json で apiBase を変更
 {
-  "type": "no_tool_needed",
-  "message": "Pythonの関数は、特定のタスクを実行するためのコードブロックです..."
+  "apiBase": "http://localhost:3000/test/v1"  // /test を追加
 }
 ```
 
-### リクエストパラメータ
+## 動作確認済みモデル
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|-----|------|-----------|------|
-| `userRequest` | string | Yes | - | ユーザーのリクエスト |
-| `tools` | array | Yes | - | 利用可能なツールの定義 |
-| `context` | object | No | - | コンテキスト情報（ファイルツリーなど） |
-| `llamaServerUrl` | string | No | `http://localhost:8080` | llama.cppサーバーのURL |
-| `temperature` | number | No | `0.3` | モデルの温度パラメータ |
-| `maxTokens` | number | No | `2048` | 最大トークン数 |
+- Phi-4
 
-### ツール定義
-
-ツールは以下の形式で定義します：
-
-```json
-{
-  "name": "edit_file",
-  "description": "ファイルの内容を編集する",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "path": {
-        "type": "string",
-        "description": "編集するファイルの相対パス"
-      },
-      "content": {
-        "type": "string",
-        "description": "ファイルに書き込む内容"
-      }
-    },
-    "required": ["path", "content"]
-  }
-}
-```
-
-サポートされるパラメータ型：
-- `string`: 文字列
-- `number`: 数値
-- `boolean`: 真偽値
-
-## プロジェクト構造
-
-```
-llama-continue-bridge/
-├── src/
-│   ├── index.ts                 # Honoサーバーのエントリーポイント
-│   ├── grammar-generator.ts     # BNF Grammar生成ロジック
-│   ├── prompt-builder.ts        # プロンプト生成ロジック
-│   ├── xml-to-continue.ts       # XML→Continue変換ロジック
-│   ├── llama-client.ts          # llama.cppクライアント
-│   └── types.ts                 # 型定義
-├── tests/
-│   ├── grammar-generator.test.ts
-│   ├── prompt-builder.test.ts
-│   ├── xml-parser.test.ts
-│   └── integration.test.ts
-├── config/
-│   └── continue-tools.json      # Continueツール定義
-├── examples/
-│   ├── example-request.json
-│   └── example-response.json
-└── README.md
-```
-
-## テスト
-
-```bash
-# すべてのテストを実行
-npm test
-
-# カバレッジレポート付き
-npm run test:coverage
-```
-
-## 技術スタック
-
-- **Runtime**: Node.js 20+
-- **Framework**: Hono
-- **Validation**: Zod
-- **XML Parsing**: fast-xml-parser
-- **Testing**: Vitest
-- **TypeScript**: 5.0+
-
-## トラブルシューティング
-
-### llama.cppサーバーに接続できない
-
-- llama.cppサーバーが起動しているか確認してください
-- `.env`ファイルの`LLAMA_SERVER_URL`が正しいか確認してください
-- ポート番号が正しいか確認してください
-
-### Grammarエラー
-
-- ツール定義のJSON schemaが正しいか確認してください
-- 生成されたGrammarをログで確認してください（開発モードで実行）
-- 必須パラメータが正しく指定されているか確認してください
-
-### no_tool_neededが正しく動作しない
-
-- プロンプトの説明が明確か確認してください
-- モデルが十分に大きいか確認してください（14B以上推奨）
-- Few-shot examplesを増やすことを検討してください
-- temperatureパラメータを調整してください（0.1〜0.5の範囲で）
-
-### XMLパースエラー
-
-- llama.cppの出力を確認してください
-- Grammarが正しく適用されているか確認してください
-- stopトークン（`</tool_calls>`）が正しく設定されているか確認してください
-
-## API エンドポイント
-
-### `POST /generate_tool_calls`
-
-ユーザーのリクエストからツール呼び出しまたは自然言語レスポンスを生成します。
-
-**Request Body:**
-```json
-{
-  "userRequest": "string",
-  "tools": [...],
-  "context": {...},
-  "llamaServerUrl": "string",
-  "temperature": 0.3,
-  "maxTokens": 2048
-}
-```
-
-**Response:**
-
-ツール呼び出しの場合:
-```json
-{
-  "type": "tool_calls",
-  "calls": [...]
-}
-```
-
-ツールが不要な場合:
-```json
-{
-  "type": "no_tool_needed",
-  "message": "string"
-}
-```
-
-### `GET /health`
-
-サーバーのヘルスチェック
-
-**Response:**
-```json
-{
-  "status": "ok",
-  "timestamp": "2024-01-01T00:00:00.000Z"
-}
-```
-
-### `GET /`
-
-サーバー情報とエンドポイント一覧
-
-## ライセンス
-
-MIT
-
-## 貢献
-
-プルリクエストを歓迎します。大きな変更の場合は、まずissueを開いて変更内容を議論してください。
-
-## 参考資料
-
-- [llama.cpp](https://github.com/ggerganov/llama.cpp)
-- [Continue IDE](https://continue.dev/)
-- [Hono](https://hono.dev/)
+**推奨**: 14B以上（パラメータ数が少ないとツール判断精度が低下）
